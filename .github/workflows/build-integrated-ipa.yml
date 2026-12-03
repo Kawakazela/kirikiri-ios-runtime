@@ -37,7 +37,7 @@ jobs:
             -DCMAKE_CXX_COMPILER="$(xcrun -sdk iphoneos -find clang++)"
           cmake --build build-bridge-ios --target core_bridge
           test -f build-bridge-ios/libcore_bridge.a
-          test -f build-bridge-ios/krkrsdl2/libkrkrsdl2.a
+          find build-bridge-ios -name 'libkrkrsdl2.a' -print -quit | grep -q .
 
       - name: Merge static libraries
         run: |
