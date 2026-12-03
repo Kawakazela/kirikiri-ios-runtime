@@ -1,0 +1,12 @@
+diff --git a/external/krkrz/external/freetype/src/gzip/zconf.h b/external/krkrz/external/freetype/src/gzip/zconf.h
+--- a/external/krkrz/external/freetype/src/gzip/zconf.h
++++ b/external/krkrz/external/freetype/src/gzip/zconf.h
+@@ -215,7 +215,7 @@
+ #   define FAR
+ #endif
+ 
+-#if !defined(MACOS) && !defined(TARGET_OS_MAC)
++#if !defined(__MACTYPES__)
+ typedef unsigned char  Byte;  /* 8 bits */
+ #endif
+ typedef unsigned int   uInt;  /* 16 bits or more */

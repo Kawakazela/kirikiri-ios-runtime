@@ -1,0 +1,111 @@
+name: Build unsigned iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build-ios-ipa:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Apply engine patches
+        run: bash scripts/apply_patches.sh
+
+      - name: Placeholder bundle data
+        run: |
+          # CMake adds EMBED_DATA_PATH to the iOS target. Do not download a game.
+          : > third_party/krkrsdl2/data.xp3
+
+      - name: Configure iOS arm64 Release
+        run: |
+          cmake -S third_party/krkrsdl2 -B build-ios -G Xcode \
+            -DCMAKE_SYSTEM_NAME=iOS \
+            -DCMAKE_OSX_SYSROOT=iphoneos \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DKRKRSDL2_IOS_CODE_SIGN_IDENTITY= \
+            -DEMBED_DATA_PATH="${GITHUB_WORKSPACE}/third_party/krkrsdl2/data.xp3"
+
+      - name: Build
+        run: cmake --build build-ios --config Release
+
+      - name: Verify app and pack unsigned IPA
+        run: |
+          set -euo pipefail
+          app="build-ios/Release-iphoneos/krkrsdl2.app"
+          exe="$app/krkrsdl2"
+          test -d "$app"
+          test -f "$exe"
+          min="$(plutil -extract MinimumOSVersion raw -o - "$app/Info.plist")"
+          plat="$(plutil -extract DTPlatformName raw -o - "$app/Info.plist")"
+          echo "MinimumOSVersion=$min DTPlatformName=$plat"
+          test "$min" = "15.0"
+          test "$plat" = "iphoneos"
+          python3 - "$exe" <<'PY'
+          import struct, sys
+          path = sys.argv[1]
+          data = open(path, "rb").read()
+          magic, cputype, _, _, ncmds, sizeofcmds = struct.unpack_from("<IIIIII", data, 0)
+          if magic in (0xCAFEBABE, 0xBEBAFECA):
+              raise SystemExit("fat Mach-O refused")
+          if magic != 0xFEEDFACF:
+              raise SystemExit(f"not MH_MAGIC_64: {magic:#x}")
+          if cputype != 0x0100000C:
+              raise SystemExit(f"not ARM64: {cputype:#x}")
+          off = 32
+          saw_device = False
+          for _ in range(ncmds):
+              cmd, cmdsize = struct.unpack_from("<II", data, off)
+              if cmd == 0x32:  # LC_BUILD_VERSION
+                  platform = struct.unpack_from("<I", data, off + 8)[0]
+                  if platform == 7:
+                      raise SystemExit("IOSSIMULATOR platform")
+                  if platform == 2:
+                      saw_device = True
+              elif cmd == 0x25:  # LC_VERSION_MIN_IPHONEOS
+                  saw_device = True
+              off += cmdsize
+          if off != 32 + sizeofcmds or not saw_device:
+              raise SystemExit("missing iphoneos version command")
+          print("mach-o arm64 iphoneos")
+          PY
+          chmod 755 "$exe"
+          rm -rf dist
+          mkdir -p dist/Payload
+          cp -R "$app" dist/Payload/krkrsdl2.app
+          chmod 755 dist/Payload/krkrsdl2.app/krkrsdl2
+          python3 - <<'PY'
+          import os, zipfile
+          root = "dist"
+          ipa = os.path.join(root, "krkrsdl2-unsigned.ipa")
+          with zipfile.ZipFile(ipa, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+              for dirpath, dirnames, filenames in os.walk(os.path.join(root, "Payload")):
+                  for name in dirnames + filenames:
+                      full = os.path.join(dirpath, name)
+                      rel = os.path.relpath(full, root).replace(os.sep, "/")
+                      info = zipfile.ZipInfo(rel + ("/" if os.path.isdir(full) else ""))
+                      mode = os.stat(full).st_mode & 0xFFFF
+                      info.external_attr = mode << 16
+                      if os.path.isdir(full):
+                          info.external_attr |= 0x10
+                          zf.writestr(info, b"")
+                      else:
+                          with open(full, "rb") as fh:
+                              zf.writestr(info, fh.read())
+          print("wrote", ipa, os.path.getsize(ipa))
+          PY
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: krkrsdl2-unsigned.ipa
+          path: dist/krkrsdl2-unsigned.ipa
+          if-no-files-found: error
