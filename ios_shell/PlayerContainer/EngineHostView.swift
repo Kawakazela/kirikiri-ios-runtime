@@ -4,6 +4,7 @@ import UIKit
 
 struct EngineHostView: UIViewControllerRepresentable {
     let runtime: RuntimeClient
+    let stepping: Bool
 
     func makeUIViewController(context: Context) -> EngineHostController {
         let controller = EngineHostController()
@@ -13,12 +14,14 @@ struct EngineHostView: UIViewControllerRepresentable {
 
     func updateUIViewController(_ controller: EngineHostController, context: Context) {
         controller.runtime = runtime
+        controller.sync(stepping: stepping)
     }
 }
 
 final class EngineHostController: UIViewController {
     var runtime: RuntimeClient?
     private var link: CADisplayLink?
+    private var attached = false
     private var lastX = 0
     private var lastY = 0
 
@@ -39,8 +42,22 @@ final class EngineHostController: UIViewController {
         pencil.delegate = self
         view.addInteraction(pencil)
         watchControllers()
-        link = CADisplayLink(target: self, selector: #selector(tick))
-        link?.add(to: .main, forMode: .common)
+        let display = CADisplayLink(target: self, selector: #selector(tick))
+        display.isPaused = true
+        display.add(to: .main, forMode: .common)
+        link = display
+    }
+
+    deinit {
+        link?.invalidate()
+    }
+
+    func sync(stepping: Bool) {
+        link?.isPaused = !stepping
+        guard stepping, !attached else { return }
+        if krkr_attach_host_view(Unmanaged.passUnretained(view).toOpaque()) == 0 {
+            attached = true
+        }
     }
 
     override func viewDidAppear(_ animated: Bool) {

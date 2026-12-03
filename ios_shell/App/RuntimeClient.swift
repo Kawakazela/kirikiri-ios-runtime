@@ -7,6 +7,7 @@ final class RuntimeClient: ObservableObject {
     }
 
     @Published private(set) var lines: [String] = []
+    @Published private(set) var stepping = false
     private var wantsFrames = false
     private var pausedByScene = false
     private var started = false
@@ -30,6 +31,7 @@ final class RuntimeClient: ObservableObject {
         lines.removeAll()
         started = false
         wantsFrames = false
+        stepping = false
         return krkr_init_with_profile(profilePath) == 0
     }
 
@@ -37,6 +39,7 @@ final class RuntimeClient: ObservableObject {
         guard krkr_start() == 0 else { return false }
         started = true
         wantsFrames = true
+        stepping = true
         return true
     }
 
@@ -49,12 +52,14 @@ final class RuntimeClient: ObservableObject {
         guard started, wantsFrames else { return }
         _ = krkr_pause()
         wantsFrames = false
+        stepping = false
     }
 
     func resume() {
         guard started, !wantsFrames else { return }
         _ = krkr_resume()
         wantsFrames = true
+        stepping = true
     }
 
     func stop() {
@@ -62,6 +67,7 @@ final class RuntimeClient: ObservableObject {
         _ = krkr_stop()
         started = false
         wantsFrames = false
+        stepping = false
         pausedByScene = false
     }
 

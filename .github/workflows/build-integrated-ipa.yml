@@ -1,0 +1,161 @@
+name: Build unsigned integrated IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build-integrated-ipa:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install tools
+        run: brew install xcodegen cmake ninja
+
+      - name: Apply engine patches
+        run: bash scripts/apply_patches.sh
+
+      - name: Cross-compile real engine static libraries
+        run: |
+          set -euo pipefail
+          cmake -S core_bridge -B build-bridge-ios -G Ninja \
+            -DCMAKE_SYSTEM_NAME=iOS \
+            -DCMAKE_OSX_SYSROOT=iphoneos \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DKRKR_USE_STUB=OFF \
+            -DKRKRSDL2_IOS_CODE_SIGN_IDENTITY= \
+            -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY \
+            -DCMAKE_C_COMPILER="$(xcrun -sdk iphoneos -find clang)" \
+            -DCMAKE_CXX_COMPILER="$(xcrun -sdk iphoneos -find clang++)"
+          cmake --build build-bridge-ios --target core_bridge
+          test -f build-bridge-ios/libcore_bridge.a
+          test -f build-bridge-ios/krkrsdl2/libkrkrsdl2.a
+
+      - name: Merge static libraries
+        run: |
+          set -euo pipefail
+          libs=()
+          while IFS= read -r -d '' archive; do
+            base="$(basename "$archive")"
+            case "$base" in
+              libSDL2main.a|libcore_bridge.a) continue ;;
+            esac
+            libs+=("$archive")
+          done < <(find build-bridge-ios -name '*.a' -print0)
+          test "${#libs[@]}" -gt 0
+          printf 'merging %s\n' "${libs[@]}"
+          libtool -static -o build-bridge-ios/libcore_bridge_merged.a \
+            build-bridge-ios/libcore_bridge.a "${libs[@]}"
+          mv build-bridge-ios/libcore_bridge_merged.a build-bridge-ios/libcore_bridge.a
+          info="$(lipo -info build-bridge-ios/libcore_bridge.a)"
+          echo "$info"
+          case "$info" in
+            *x86_64*|*arm64e*) echo "unexpected arch in merged libcore_bridge.a"; exit 1 ;;
+          esac
+          echo "$info" | grep -q arm64
+
+      - name: Generate Xcode project
+        working-directory: ios_shell
+        run: xcodegen generate
+
+      - name: Build unsigned iPad app
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project ios_shell/KirikiriRuntime.xcodeproj \
+            -scheme ios_shell \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -sdk iphoneos \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            -derivedDataPath build-integrated \
+            build
+
+      - name: Verify app and pack unsigned IPA
+        run: |
+          set -euo pipefail
+          app="build-integrated/Build/Products/Release-iphoneos/Kirikiri.app"
+          exe="$app/Kirikiri"
+          test -d "$app"
+          test -f "$exe"
+          min="$(plutil -extract MinimumOSVersion raw -o - "$app/Info.plist")"
+          sharing="$(plutil -extract UIFileSharingEnabled raw -o - "$app/Info.plist")"
+          inplace="$(plutil -extract LSSupportsOpeningDocumentsInPlace raw -o - "$app/Info.plist")"
+          echo "MinimumOSVersion=$min UIFileSharingEnabled=$sharing LSSupportsOpeningDocumentsInPlace=$inplace"
+          test "$min" = "15.0"
+          test "$sharing" = "true"
+          test "$inplace" = "true"
+          python3 - "$exe" <<'PY'
+          import struct, sys
+          path = sys.argv[1]
+          data = open(path, "rb").read()
+          magic, cputype, _, _, ncmds, sizeofcmds = struct.unpack_from("<IIIIII", data, 0)
+          if magic in (0xCAFEBABE, 0xBEBAFECA):
+              raise SystemExit("fat Mach-O refused")
+          if magic != 0xFEEDFACF:
+              raise SystemExit(f"not MH_MAGIC_64: {magic:#x}")
+          if cputype != 0x0100000C:
+              raise SystemExit(f"not ARM64: {cputype:#x}")
+          off = 32
+          saw_device = False
+          for _ in range(ncmds):
+              cmd, cmdsize = struct.unpack_from("<II", data, off)
+              if cmd == 0x32:
+                  platform = struct.unpack_from("<I", data, off + 8)[0]
+                  if platform == 7:
+                      raise SystemExit("IOSSIMULATOR platform")
+                  if platform == 2:
+                      saw_device = True
+              elif cmd == 0x25:
+                  saw_device = True
+              off += cmdsize
+          if off != 32 + sizeofcmds or not saw_device:
+              raise SystemExit("missing iphoneos version command")
+          print("mach-o arm64 iphoneos")
+          PY
+          chmod 755 "$exe"
+          rm -rf dist
+          mkdir -p dist/Payload
+          cp -R "$app" dist/Payload/Kirikiri.app
+          chmod 755 dist/Payload/Kirikiri.app/Kirikiri
+          python3 - <<'PY'
+          import os, zipfile
+          root = "dist"
+          ipa = os.path.join(root, "KirikiriRuntime-unsigned.ipa")
+          with zipfile.ZipFile(ipa, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+              for dirpath, dirnames, filenames in os.walk(os.path.join(root, "Payload")):
+                  for name in dirnames + filenames:
+                      full = os.path.join(dirpath, name)
+                      rel = os.path.relpath(full, root).replace(os.sep, "/")
+                      info = zipfile.ZipInfo(rel + ("/" if os.path.isdir(full) else ""))
+                      mode = os.stat(full).st_mode & 0xFFFF
+                      if name == "Kirikiri" and not os.path.isdir(full):
+                          mode = 0o100755
+                      info.external_attr = mode << 16
+                      if os.path.isdir(full):
+                          info.external_attr |= 0x10
+                          zf.writestr(info, b"")
+                      else:
+                          with open(full, "rb") as fh:
+                              zf.writestr(info, fh.read())
+          print("wrote", ipa, os.path.getsize(ipa))
+          PY
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: KirikiriRuntime-unsigned.ipa
+          path: dist/KirikiriRuntime-unsigned.ipa
+          if-no-files-found: error

@@ -11,7 +11,7 @@ struct PlayerContainerView: View {
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .bottom) {
-                EngineHostView(runtime: runtime)
+                EngineHostView(runtime: runtime, stepping: runtime.stepping)
                 if toolbarVisible {
                     toolbar
                 } else {

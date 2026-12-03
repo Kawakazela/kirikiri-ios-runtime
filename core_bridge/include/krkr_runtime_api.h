@@ -34,6 +34,9 @@ int krkr_resume(void);
 int krkr_stop(void);
 int krkr_resize_viewport(int width, int height, float scale);
 int krkr_send_action(KrkrInputAction action);
+/* Reparent the SDL UIKit view into this UIView and hide SDL's UIWindow.
+ * No-op success on platforms without a UIView. Call after krkr_start. */
+int krkr_attach_host_view(void *ui_view);
 void krkr_set_log_callback(KrkrLogCallback callback, void *userdata);
 
 #ifdef __cplusplus

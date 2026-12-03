@@ -42,6 +42,24 @@ targets:
         OTHER_LDFLAGS:
           - "-lcore_bridge"
           - "-lc++"
+          - "-lz"
+          - "-lbz2"
+          - "-liconv"
+    dependencies:
+      - sdk: AudioToolbox.framework
+      - sdk: AVFoundation.framework
+      - sdk: CoreAudio.framework
+      - sdk: CoreFoundation.framework
+      - sdk: CoreGraphics.framework
+      - sdk: CoreHaptics.framework
+      - sdk: CoreMotion.framework
+      - sdk: CoreVideo.framework
+      - sdk: Foundation.framework
+      - sdk: GameController.framework
+      - sdk: Metal.framework
+      - sdk: OpenGLES.framework
+      - sdk: QuartzCore.framework
+      - sdk: UIKit.framework
     info:
       path: Info.plist
       properties:

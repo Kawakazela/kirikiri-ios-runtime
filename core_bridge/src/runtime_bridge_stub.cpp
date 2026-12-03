@@ -188,6 +188,15 @@ int krkr_resize_viewport(int width, int height, float scale) {
     return 0;
 }
 
+int krkr_attach_host_view(void *ui_view) {
+    if (!ui_view) {
+        emit("error host view missing");
+        return -1;
+    }
+    emit("host view attached");
+    return 0;
+}
+
 int krkr_send_action(KrkrInputAction action) {
     const char *name = action_name(action);
     if (g_state == Uninit || !name) {

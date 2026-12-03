@@ -31,7 +31,8 @@ int main(int argc, char **argv) {
     }
     const std::string entry = argv[1];
     const std::string save = argv[2];
-    const std::string profile = save + "/bridge-smoke-profile.json";
+    const bool patches = argc >= 4 && std::string(argv[3]) == "patches";
+    const std::string profile = save + (patches ? "/bridge-smoke-patches.json" : "/bridge-smoke-profile.json");
     {
         std::ofstream output(profile, std::ios::binary | std::ios::trunc);
         output << "{\n"
@@ -39,7 +40,7 @@ int main(int argc, char **argv) {
                << "  \"entry_dir\": \"" << json_escape(entry) << "\",\n"
                << "  \"save_dir\": \"" << json_escape(save) << "\",\n"
                << "  \"display\": {\"orientation\": \"landscape\", \"content_scale\": 1.0, \"fullscreen\": false, \"scale_mode\": \"aspect_fit\"},\n"
-               << "  \"patches\": {\"enabled\": false, \"order\": ["
+               << "  \"patches\": {\"enabled\": " << (patches ? "true" : "false") << ", \"order\": ["
                << "{\"name\": \"patch.xp3\", \"enabled\": true},"
                << "{\"name\": \"patch.tjs\", \"enabled\": true},"
                << "{\"name\": \"xp3filter.tjs\", \"enabled\": false}]},\n"

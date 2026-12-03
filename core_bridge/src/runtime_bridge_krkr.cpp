@@ -10,6 +10,10 @@
 #include <string>
 #include <vector>
 
+#if defined(KRKR_HAS_IOS_HOST)
+extern "C" int krkr_embed_sdl_view(void *host);
+#endif
+
 extern "C" {
 void krkrsdl2_set_exepath(const tjs_char *path);
 void krkrsdl2_set_datapath(const tjs_char *path);
@@ -310,6 +314,26 @@ int krkr_stop(void) {
     g_state = Stopped;
     emit("state stopped");
     return 0;
+}
+
+int krkr_attach_host_view(void *ui_view) {
+    if (!ui_view) {
+        emit("error host view missing");
+        return -1;
+    }
+#if defined(KRKR_HAS_IOS_HOST)
+    if (g_state != Running && g_state != Paused) {
+        return -1;
+    }
+    if (krkr_embed_sdl_view(ui_view) != 0) {
+        return -1;
+    }
+    emit("host view attached");
+    return 0;
+#else
+    emit("host view ignored");
+    return 0;
+#endif
 }
 
 int krkr_resize_viewport(int width, int height, float scale) {
