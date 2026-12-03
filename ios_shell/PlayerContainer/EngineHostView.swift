@@ -52,18 +52,18 @@ final class EngineHostController: UIViewController {
 
     override var keyCommands: [UIKeyCommand]? {
         let commands = [
-            command(" ", 0, #selector(advance)),
-            command("\r", 0, #selector(advance)),
+            command(" ", [], #selector(advance)),
+            command("\r", [], #selector(advance)),
             command(" ", .control, #selector(fastForward)),
             command("f", .control, #selector(fastForward)),
-            command(UIKeyCommand.inputEscape, 0, #selector(menu)),
-            command("a", 0, #selector(autoMode)),
-            command("h", 0, #selector(backlog)),
-            command("x", 0, #selector(cancel)),
-            command(UIKeyCommand.inputUpArrow, 0, #selector(up)),
-            command(UIKeyCommand.inputDownArrow, 0, #selector(down)),
-            command(UIKeyCommand.inputLeftArrow, 0, #selector(left)),
-            command(UIKeyCommand.inputRightArrow, 0, #selector(right))
+            command(UIKeyCommand.inputEscape, [], #selector(menu)),
+            command("a", [], #selector(autoMode)),
+            command("h", [], #selector(backlog)),
+            command("x", [], #selector(cancel)),
+            command(UIKeyCommand.inputUpArrow, [], #selector(up)),
+            command(UIKeyCommand.inputDownArrow, [], #selector(down)),
+            command(UIKeyCommand.inputLeftArrow, [], #selector(left)),
+            command(UIKeyCommand.inputRightArrow, [], #selector(right))
         ]
         commands.forEach { $0.wantsPriorityOverSystemBehavior = true }
         return commands
