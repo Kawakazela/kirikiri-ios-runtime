@@ -11,20 +11,6 @@ settings:
     SUPPORTS_MACCATALYST: NO
     SWIFT_VERSION: "5.0"
 targets:
-  core_bridge:
-    type: library.static
-    platform: iOS
-    sources:
-      - path: ../core_bridge/src
-        excludes:
-          - "**/.gitkeep"
-      - path: ../core_bridge/include/krkr_runtime_api.h
-    settings:
-      base:
-        HEADER_SEARCH_PATHS:
-          - $(SRCROOT)/../core_bridge/include
-        CLANG_CXX_LANGUAGE_STANDARD: c++17
-        CLANG_CXX_LIBRARY: libc++
   ios_shell:
     type: application
     platform: iOS
@@ -37,19 +23,30 @@ targets:
       - path: SaveSync
       - path: ConfigUI
       - path: PlayerContainer
-    dependencies:
-      - target: core_bridge
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: pw.uyjulian.krkrsdl2.shell
         PRODUCT_NAME: Kirikiri
         TARGETED_DEVICE_FAMILY: "2"
         SUPPORTS_MACCATALYST: NO
-        SWIFT_INCLUDE_PATHS: $(SRCROOT)/../core_bridge/include
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGN_IDENTITY: ""
+        CLANG_CXX_LIBRARY: libc++
+        HEADER_SEARCH_PATHS:
+          - $(SRCROOT)/../core_bridge/include
+        SWIFT_INCLUDE_PATHS:
+          - $(SRCROOT)/../core_bridge/include
+        LIBRARY_SEARCH_PATHS:
+          - $(SRCROOT)/../build-bridge-ios
+        OTHER_LDFLAGS:
+          - "-lcore_bridge"
+          - "-lc++"
     info:
       path: Info.plist
       properties:
         CFBundleDisplayName: Kirikiri
+        MinimumOSVersion: "15.0"
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
         UIRequiresFullScreen: false

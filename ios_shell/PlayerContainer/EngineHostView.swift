@@ -34,11 +34,10 @@ final class EngineHostController: UIViewController {
             label.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             label.centerYAnchor.constraint(equalTo: view.centerYAnchor)
         ])
-        if #available(iOS 17.5, *) {
-            let pencil = UIPencilInteraction()
-            pencil.delegate = self
-            view.addInteraction(pencil)
-        }
+        // Double-tap is UIPencilInteraction from iOS 12.1. Only squeeze needs 17.5.
+        let pencil = UIPencilInteraction()
+        pencil.delegate = self
+        view.addInteraction(pencil)
         watchControllers()
         link = CADisplayLink(target: self, selector: #selector(tick))
         link?.add(to: .main, forMode: .common)
@@ -137,9 +136,18 @@ final class EngineHostController: UIViewController {
     }
 }
 
-@available(iOS 17.5, *)
 extension EngineHostController: UIPencilInteractionDelegate {
     func pencilInteractionDidTap(_ interaction: UIPencilInteraction) {
+        runtime?.send(.menu)
+    }
+
+    @available(iOS 17.5, *)
+    func pencilInteraction(_ interaction: UIPencilInteraction, didReceiveTap tap: UIPencilInteraction.Tap) {
+        runtime?.send(.menu)
+    }
+
+    @available(iOS 17.5, *)
+    func pencilInteraction(_ interaction: UIPencilInteraction, didReceiveSqueeze squeeze: UIPencilInteraction.Squeeze) {
         runtime?.send(.menu)
     }
 }

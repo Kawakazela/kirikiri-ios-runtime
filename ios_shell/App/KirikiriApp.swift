@@ -11,9 +11,9 @@ struct KirikiriApp: App {
             BookshelfView()
                 .environmentObject(store)
                 .environmentObject(runtime)
-                .onChange(of: scenePhase) { phase in
+                .onChange(of: scenePhase, perform: { phase in
                     runtime.handleScene(phase)
-                }
+                })
         }
     }
 }

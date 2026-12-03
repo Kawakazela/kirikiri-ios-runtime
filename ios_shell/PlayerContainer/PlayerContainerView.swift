@@ -28,9 +28,9 @@ struct PlayerContainerView: View {
                 runtime.resize(width: Int(geo.size.width), height: Int(geo.size.height), scale: Float(UIScreen.main.scale))
                 launch()
             }
-            .onChange(of: geo.size) { size in
+            .onChange(of: geo.size, perform: { size in
                 runtime.resize(width: Int(size.width), height: Int(size.height), scale: Float(UIScreen.main.scale))
-            }
+            })
         }
         .navigationTitle(gameId)
         .navigationBarTitleDisplayMode(.inline)
