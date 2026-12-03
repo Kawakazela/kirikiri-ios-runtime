@@ -13,7 +13,10 @@ if [[ ! -f "$dest/CMakeLists.txt" ]]; then
 fi
 
 shopt -s nullglob
-patches=("$patch_dir"/*.patch)
+patches=()
+while IFS= read -r line; do
+  [[ -n "$line" ]] && patches+=("$line")
+done < <(printf '%s\n' "$patch_dir"/*.patch | LC_ALL=C sort)
 if [[ ${#patches[@]} -eq 0 ]]; then
   echo "no patches in $patch_dir"
   exit 0
@@ -36,6 +39,11 @@ if [[ ! -f "$target" ]]; then
 fi
 grep -q '^#if !defined(__MACTYPES__)$' "$target" || {
   echo "zconf.h guard was not updated" >&2
+  exit 1
+}
+sysinit="$dest/src/core/base/sdl2/SysInitImpl.cpp"
+grep -q 'if (found_dir.length())' "$sysinit" || {
+  echo "directory selection patch was not applied" >&2
   exit 1
 }
 echo "patches ok"

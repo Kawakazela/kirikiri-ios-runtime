@@ -51,12 +51,26 @@ iOS 的 `ExePath()`（`Application.cpp:130-186`）不走 Win32 / macOS `proc_pid
 
 - `CMakeLists.txt:6-12` 在 `project()` 之前执行。只传 `-DCMAKE_SYSTEM_NAME=iOS` 时 `IOS` 还是空，于是走进 `set(CMAKE_OSX_DEPLOYMENT_TARGET 10.14)`。plist 模板没有 `MinimumOSVersion`，Xcode 把这个值写进包。正式打包必须在命令行传 `-DCMAKE_OSX_DEPLOYMENT_TARGET=15.0`。即便误传 `-DIOS=ON` 而不传 deployment target，也会落到文件里的 `10.0`，仍然不够。
 
-确认要做外壳之前应再补的 patch：
+已经沉淀的目录选择补丁：
 
-- `SysInitImpl.cpp:1353` 条件写反。没有候选目录时不应把空路径标成已选。否则 iOS 无法把工程目录交给 argv。
+- `patches/krkrsdl2/0002-fix-sysinit-dir-selection.patch` 把 `SysInitImpl.cpp:1353` 的 `if (!found_dir.length())` 改成 `if (found_dir.length())`。空路径不再标成已选，后面的 argv 工程目录可以生效。
+
+接入真实引擎之前仍要补的 patch：
+
 - 链接时去掉 `SDL_uikit_main.c` 对 `UIApplicationMain` 的占用，或提供可替换的 delegate 类名。否则 `core_bridge` 无法把生命周期交回 SwiftUI。
+- `ExePath()` 仍返回 argv0。0002 只放开工程目录选择，不改变 `System.exePath`。见下面的设计笔记。
 
 不需要 patch 的：
 
 - `.tpm` 自动加载保持关闭。iOS 插件走静态注册。
-- `patch.xp3` 不在引擎里自动挂载。要同层补丁，就把它放进 `.app` 根，并让 KAG3 `Initialize.tjs` 去挂；这是脚本契约，不是底座 C++ 缺陷。
+- `patch.xp3` 不在引擎里自动挂载。要同层补丁，就把它放进游戏目录，并让 KAG3 `Initialize.tjs` 去挂；这是脚本契约，不是底座 C++ 缺陷。
+
+## 5. 接入真实引擎时的路径与帧循环
+
+这是设计笔记，不是本轮补丁。本轮引擎侧只沉淀 0002。
+
+`System.exePath` 要指到游戏目录，而不是 `.app` 根。KAG3 `Initialize.tjs` 用 `System.exePath + "patch.xp3"` 找同层补丁。`System.exePath` 来自 `ExePath()` 的目录。iOS 的 `ExePath()` 落到 argv0，目录是只读 `.app` 根。0002 只让非空的 `found_dir` 写入 `TVPProjectDir`，空路径不再挡住后面的 argv。它不改 `ExePath()`。所以只把工程目录交给 argv 时，脚本仍会去 `.app` 根找 `patch.xp3`。
+
+接入真实引擎时，`krkr_init_with_profile` 已经解析出 `entry_dir`。再补一张只改 `ExePath()` 的补丁，让它返回 `<entry_dir>/krkrsdl2` 这种伪可执行路径。`ExtractFileDir` 就是 `Documents/Games/<game_id>/`。不要返回 `.app` 根，也不要把 `save_dir` 塞进 `ExePath()`。存档对应 `-datapath`（`SysInitImpl.cpp:1923-1925`）。真实后端在调用现有初始化前写入这个参数。外壳启动前把 bookmark 解析出的绝对路径写进启动副本的 `save_dir`；当前 stub 只记录这个字符串。
+
+帧循环不能继续用 `krkrsdl2_run_main_loop()`。那个函数是 `while (process_events())`，会占住 UIKit 主线程。`CADisplayLink` 不能调用它。真实后端把 `krkr_step_frame` 实现成调用一次 `process_events()` 然后返回。外壳自己持有 `UIApplicationMain`，编译引擎时定义 `SDL_MAIN_HANDLED`，由宿主视图的 `CADisplayLink` 传入 `duration`。当前 stub 只记录 `delta_sec` 并立即返回，用来把这个契约固定下来。

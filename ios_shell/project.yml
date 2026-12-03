@@ -1,0 +1,70 @@
+name: KirikiriRuntime
+options:
+  bundleIdPrefix: pw.uyjulian
+  deploymentTarget:
+    iOS: "15.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+    TARGETED_DEVICE_FAMILY: "2"
+    SUPPORTS_MACCATALYST: NO
+    SWIFT_VERSION: "5.0"
+targets:
+  core_bridge:
+    type: library.static
+    platform: iOS
+    sources:
+      - path: ../core_bridge/src
+        excludes:
+          - "**/.gitkeep"
+      - path: ../core_bridge/include/krkr_runtime_api.h
+    settings:
+      base:
+        HEADER_SEARCH_PATHS:
+          - $(SRCROOT)/../core_bridge/include
+        CLANG_CXX_LANGUAGE_STANDARD: c++17
+        CLANG_CXX_LIBRARY: libc++
+  ios_shell:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+        excludes:
+          - "**/.gitkeep"
+      - path: Models
+      - path: Bookshelf
+      - path: SaveSync
+      - path: ConfigUI
+      - path: PlayerContainer
+    dependencies:
+      - target: core_bridge
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: pw.uyjulian.krkrsdl2.shell
+        PRODUCT_NAME: Kirikiri
+        TARGETED_DEVICE_FAMILY: "2"
+        SUPPORTS_MACCATALYST: NO
+        SWIFT_INCLUDE_PATHS: $(SRCROOT)/../core_bridge/include
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: Kirikiri
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        UIRequiresFullScreen: false
+        UIApplicationSupportsMultipleScenes: true
+        UIApplicationSupportsIndirectInputEvents: true
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+schemes:
+  ios_shell:
+    build:
+      targets:
+        ios_shell: all
+    run:
+      config: Debug

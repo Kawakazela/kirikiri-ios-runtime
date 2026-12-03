@@ -1,0 +1,4 @@
+module KrkrRuntime {
+    header "krkr_runtime_api.h"
+    export *
+}
