@@ -46,4 +46,24 @@ grep -q 'if (found_dir.length())' "$sysinit" || {
   echo "directory selection patch was not applied" >&2
   exit 1
 }
+grep -q 'krkrsdl2_set_project_dir' "$sysinit" || {
+  echo "project dir redirect was not applied" >&2
+  exit 1
+}
+grep -q 'krkrsdl2_set_exepath' "$dest/src/core/environ/sdl2/Application.cpp" || {
+  echo "exepath redirect was not applied" >&2
+  exit 1
+}
+grep -q 'krkrsdl2_set_block_same_layer_patches' "$dest/src/core/base/sdl2/FuncStubs.cpp" || {
+  echo "same-layer patch gate was not applied" >&2
+  exit 1
+}
+grep -q 'KRKRSDL2_EMBEDDABLE' "$dest/CMakeLists.txt" || {
+  echo "embeddable cmake switch was not applied" >&2
+  exit 1
+}
+grep -q 'krkrsdl2_step_frame' "$dest/src/core/sdl2/SDLApplication.cpp" || {
+  echo "frame step hook was not applied" >&2
+  exit 1
+}
 echo "patches ok"

@@ -1,0 +1,153 @@
+diff --git a/src/core/base/sdl2/FuncStubs.cpp b/src/core/base/sdl2/FuncStubs.cpp
+index 5d2e19e..a5f8155 100644
+--- a/src/core/base/sdl2/FuncStubs.cpp
++++ b/src/core/base/sdl2/FuncStubs.cpp
+@@ -1177,8 +1177,54 @@ static ttstr STDCALL TVP_Stub_603243e54f3508c37d993e8359b735dc(const ttstr & nam
+ {
+ 	return TVPChopStorageExt(name);
+ }
++static bool KRKRSDL2_BlockSameLayerPatches = false;
++
++extern "C" void krkrsdl2_set_block_same_layer_patches(int block)
++{
++	KRKRSDL2_BlockSameLayerPatches = block != 0;
++}
++
++static bool KRKRSDL2_IsSameLayerPatchName(const ttstr &name)
++{
++	if (!KRKRSDL2_BlockSameLayerPatches)
++		return false;
++	const tjs_char *s = name.c_str();
++	size_t n = 0;
++	while (s[n])
++		++n;
++	while (n && (s[n - 1] == TJS_W('>') || s[n - 1] == TJS_W('/') || s[n - 1] == TJS_W('\\')))
++		--n;
++	size_t start = 0;
++	for (size_t i = 0; i < n; ++i)
++	{
++		if (s[i] == TJS_W('/') || s[i] == TJS_W('\\') || s[i] == TJS_W('>'))
++			start = i + 1;
++	}
++	tjs_char buf[64];
++	size_t len = n - start;
++	if (len == 0 || len >= sizeof(buf) / sizeof(buf[0]))
++		return false;
++	for (size_t i = 0; i < len; ++i)
++		buf[i] = s[start + i];
++	buf[len] = 0;
++	if (!TJS_strcmp(buf, TJS_W("patch.xp3")) || !TJS_strcmp(buf, TJS_W("patch.tjs")) ||
++		!TJS_strcmp(buf, TJS_W("xp3filter.tjs")))
++		return true;
++	if (len < 11 || buf[0] != TJS_W('p') || buf[1] != TJS_W('a') || buf[2] != TJS_W('t') ||
++		buf[3] != TJS_W('c') || buf[4] != TJS_W('h'))
++		return false;
++	size_t i = 5;
++	if (buf[i] < TJS_W('0') || buf[i] > TJS_W('9'))
++		return false;
++	while (buf[i] >= TJS_W('0') && buf[i] <= TJS_W('9'))
++		++i;
++	return !TJS_strcmp(buf + i, TJS_W(".xp3"));
++}
++
+ static void STDCALL TVP_Stub_c3eadbd75b32dabe6faecebf492eb486(const ttstr & name)
+ {
++	if (KRKRSDL2_IsSameLayerPatchName(name))
++		return;
+ 	return TVPAddAutoPath(name);
+ }
+ static void STDCALL TVP_Stub_725e49de1d970ef04b179776666f2c34(const ttstr & name)
+@@ -1191,6 +1237,8 @@ static ttstr STDCALL TVP_Stub_55a9b73f877bfd4c6d8157e7b1c458df(const ttstr & nam
+ }
+ static bool STDCALL TVP_Stub_d070209f152dd22087e6e996e02c85cf(const ttstr & name)
+ {
++	if (KRKRSDL2_IsSameLayerPatchName(name))
++		return false;
+ 	return TVPIsExistentStorage(name);
+ }
+ static void STDCALL TVP_Stub_308f905626bc51c7ef9b65b2c0ca34b2()
+diff --git a/src/core/base/sdl2/SysInitImpl.cpp b/src/core/base/sdl2/SysInitImpl.cpp
+index dca49d8..64c4464 100644
+--- a/src/core/base/sdl2/SysInitImpl.cpp
++++ b/src/core/base/sdl2/SysInitImpl.cpp
+@@ -66,6 +66,18 @@
+ tjs_string TVPNativeProjectDir;
+ tjs_string TVPNativeDataPath;
+ bool TVPProjectDirSelected = false;
++static tjs_string KRKRSDL2_ForcedDataPath;
++static tjs_string KRKRSDL2_ForcedProjectDir;
++
++extern "C" void krkrsdl2_set_datapath(const tjs_char *path)
++{
++	KRKRSDL2_ForcedDataPath = path ? tjs_string(path) : tjs_string();
++}
++
++extern "C" void krkrsdl2_set_project_dir(const tjs_char *path)
++{
++	KRKRSDL2_ForcedProjectDir = path ? tjs_string(path) : tjs_string();
++}
+ //---------------------------------------------------------------------------
+ 
+ //---------------------------------------------------------------------------
+@@ -1282,6 +1294,18 @@ void TVPBeforeSystemInit()
+ 		TVPAddImportantLog( TVPFormatMessage(TVPInfoSelectedProjectDirectory, TVPProjectDir) );
+ 	}
+ #endif
++	if (!KRKRSDL2_ForcedProjectDir.empty())
++	{
++		tjs_string dir = KRKRSDL2_ForcedProjectDir;
++		tjs_char last = dir[dir.length() - 1];
++		if (last != TJS_W('/') && last != TJS_W('\\'))
++			dir += TJS_W("/");
++		TVPProjectDir = TVPNormalizeStorageName(dir);
++		TVPSetCurrentDirectory(TVPProjectDir);
++		TVPNativeProjectDir = dir;
++		TVPProjectDirSelected = true;
++	}
++
+ 	// First, try SDL_GetBasePath
+ 	char *base_path = SDL_GetBasePath();
+ 	std::string base_path_utf8;
+@@ -1299,7 +1323,7 @@ void TVPBeforeSystemInit()
+ #endif
+ 	tjs_string base_path_utf16;
+ 	TVPUtf8ToUtf16(base_path_utf16, base_path_utf8);
+-	if (base_path_utf16.length() && !TVPGetCommandLine(TJS_W("-nosel")))
++	if (!TVPProjectDirSelected && base_path_utf16.length() && !TVPGetCommandLine(TJS_W("-nosel")))
+ 	{
+ 		tjs_string found_dir;
+ 		if (!found_dir.length())
+@@ -1920,7 +1944,9 @@ static void TVPInitProgramArgumentsAndDataPath(bool stop_after_datapath_got)
+ 			// read datapath
+ 			tTJSVariant val;
+ 			tjs_string config_datapath;
+-			if(TVPGetCommandLine(TJS_W("-datapath"), &val))
++			if (!KRKRSDL2_ForcedDataPath.empty())
++				config_datapath = KRKRSDL2_ForcedDataPath;
++			else if(TVPGetCommandLine(TJS_W("-datapath"), &val))
+ 				config_datapath = ((ttstr)val).AsStdString();
+ 			TVPNativeDataPath = ApplicationSpecialPath::GetDataPathDirectory(config_datapath, ExePath());
+ 
+diff --git a/src/core/environ/sdl2/Application.cpp b/src/core/environ/sdl2/Application.cpp
+index 73d3aee..c4d522a 100644
+--- a/src/core/environ/sdl2/Application.cpp
++++ b/src/core/environ/sdl2/Application.cpp
+@@ -127,7 +127,18 @@ static MemoryLeaksDebugBreakPoint gMemoryLeaksDebugBreakPoint;
+ #include <libproc.h>
+ #endif
+ #endif
++static tjs_string KRKRSDL2_ForcedExePath;
++
++extern "C" void krkrsdl2_set_exepath(const tjs_char *path)
++{
++	KRKRSDL2_ForcedExePath = path ? tjs_string(path) : tjs_string();
++}
++
+ tjs_string ExePath() {
++	if (!KRKRSDL2_ForcedExePath.empty())
++	{
++		return KRKRSDL2_ForcedExePath;
++	}
+ 	static tjs_string exepath(TJS_W(""));
+ #if defined(_WIN32)
+ 	if (exepath.empty())

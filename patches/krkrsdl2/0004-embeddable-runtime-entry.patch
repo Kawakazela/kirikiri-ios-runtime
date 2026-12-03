@@ -1,0 +1,124 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 9503505..518d6b0 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -17,6 +17,8 @@ endif()
+ 
+ project(krkrsdl2)
+ 
++option(KRKRSDL2_EMBEDDABLE "Build a static library and do not own UIApplicationMain" OFF)
++
+ # Disable install for subprojects
+ if(NOT DEFINED _DISABLE_INSTALLATION)
+ set(_DISABLE_INSTALLATION FALSE)
+@@ -298,9 +300,13 @@ list(APPEND KRKRSDL2_LDFLAGS
+ 	-static
+ 	-static-libstdc++
+ 	-static-libgcc
++)
++if(NOT KRKRSDL2_EMBEDDABLE)
++list(APPEND KRKRSDL2_LDFLAGS
+ 	-municode
+ 	-Wl,--subsystem,windows
+ )
++endif()
+ list(APPEND KRKRSDL2_LIBS
+ 	uuid
+ 	mpr
+@@ -478,11 +484,19 @@ add_subdirectory(external/SDL)
+ find_library(SDL2 NAMES SDL2-static SDL2main)
+ list(APPEND KRKRSDL2_LIBS
+ 	SDL2-static
++)
++if(KRKRSDL2_EMBEDDABLE)
++list(APPEND KRKRSDL2_DEFINITIONS
++	SDL_MAIN_HANDLED
++)
++else()
++list(APPEND KRKRSDL2_LIBS
+ 	SDL2main
+ )
+ list(APPEND KRKRSDL2_DEFINITIONS
+ 	USE_SDL_MAIN
+ )
++endif()
+ get_target_property(SDL2_INCLUDE_DIRS SDL2-static INCLUDE_DIRECTORIES)
+ set(SDL2_LIBRARIES SDL2-static)
+ elseif((APPLE AND NOT IOS) OR (${CMAKE_SYSTEM_NAME} STREQUAL "Linux"))
+@@ -602,15 +616,24 @@ list(APPEND KRKRSDL2_LIBS
+ )
+ endif()
+ 
++if(KRKRSDL2_EMBEDDABLE)
++list(APPEND KRKRSDL2_DEFINITIONS
++	SDL_MAIN_HANDLED
++)
++else()
+ list(APPEND KRKRSDL2_SRC
+ 	src/core/sdl2/SDLEntrypoint.cpp
+ )
++endif()
+ 
+ set(KRKRSDL2_NAME krkrsdl2)
+ 
+ if(ANDROID)
+ add_library(${KRKRSDL2_NAME} SHARED)
+ set_target_properties(${KRKRSDL2_NAME} PROPERTIES OUTPUT_NAME "main")
++elseif(KRKRSDL2_EMBEDDABLE)
++file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/krkrsdl2_embed.cpp" "/* Static embed target. Engine objects live in krkrsdl2common. */\n")
++add_library(${KRKRSDL2_NAME} STATIC "${CMAKE_CURRENT_BINARY_DIR}/krkrsdl2_embed.cpp")
+ else()
+ add_executable(${KRKRSDL2_NAME})
+ if(WIN32)
+@@ -643,14 +666,14 @@ target_precompile_headers(${KRKRSDL2_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/s
+ endif()
+ endif()
+ 
+-if(WIN32)
++if(WIN32 AND NOT KRKRSDL2_EMBEDDABLE)
+ enable_language("RC")
+ target_sources(${KRKRSDL2_NAME} PRIVATE
+ 	${WIN32_RESOURCES_ROOT}/krkrsdl2.rc
+ )
+ endif()
+ 
+-if(IOS)
++if(IOS AND NOT KRKRSDL2_EMBEDDABLE)
+ set_target_properties(${KRKRSDL2_NAME} PROPERTIES
+ 	XCODE_ATTRIBUTE_CODE_SIGN_IDENTITY "${KRKRSDL2_IOS_CODE_SIGN_IDENTITY}"
+ 	XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED "${KRKRSDL2_IOS_CODE_SIGNING_ENABLED}"
+diff --git a/src/core/sdl2/SDLApplication.cpp b/src/core/sdl2/SDLApplication.cpp
+index 5c16a31..003f911 100644
+--- a/src/core/sdl2/SDLApplication.cpp
++++ b/src/core/sdl2/SDLApplication.cpp
+@@ -2951,6 +2951,20 @@ static bool process_events()
+ #endif
+ }
+ 
++extern "C" bool krkrsdl2_step_frame(void)
++{
++	if (!::Application)
++	{
++		return false;
++	}
++#if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
++	process_events();
++	return !::Application->IsTarminate();
++#else
++	return process_events();
++#endif
++}
++
+ void krkrsdl2_pre_init_platform(void)
+ {
+ 	TVPTerminateCode = 0;
+diff --git a/src/core/sdl2/SDLApplication.h b/src/core/sdl2/SDLApplication.h
+index 4995e1d..93ccc1d 100644
+--- a/src/core/sdl2/SDLApplication.h
++++ b/src/core/sdl2/SDLApplication.h
+@@ -9,4 +9,5 @@ extern void krkrsdl2_set_args(int argc, tjs_char **argv);
+ extern void krkrsdl2_convert_set_args(int argc, char **argv);
+ extern bool krkrsdl2_init_platform(void);
+ extern void krkrsdl2_run_main_loop(void);
++extern "C" bool krkrsdl2_step_frame(void);
+ extern void krkrsdl2_cleanup(void);
