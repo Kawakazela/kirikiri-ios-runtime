@@ -1,0 +1,33 @@
+# Commercial game assets, packages, scripts, saves, and demo drops.
+*.xp3
+*.tjs
+*.ks
+*.asd
+*.arc
+*.dat
+*.mpg
+*.mpeg
+*.wmv
+*.ogg
+*.opus
+Games/
+Saves/
+Profiles/
+tmp_demo/
+
+# Local build and package outputs.
+build*/
+DerivedData/
+*.ipa
+*.xcarchive
+*.xcarchive/
+*.dSYM
+*.dSYM/
+.DS_Store
+
+# Signing material and local secrets.
+.env
+*.pem
+*.p12
+*.mobileprovision
+AuthKey_*.p8

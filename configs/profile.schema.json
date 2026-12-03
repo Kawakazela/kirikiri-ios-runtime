@@ -1,0 +1,149 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kirikiri-ios-runtime.local/configs/profile.schema.json",
+  "title": "GameProfile",
+  "description": "Per-game runtime profile. Paths are relative to the profile. Do not point them at commercial game samples or anything that would be committed to Git.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "engine_mode",
+    "entry_dir",
+    "save_dir",
+    "display",
+    "patches",
+    "fonts",
+    "plugins",
+    "touch_mapping"
+  ],
+  "properties": {
+    "engine_mode": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Engine backend id. This runtime uses krkrsdl2."
+    },
+    "entry_dir": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Game entry directory, relative to the profile. Not an absolute path and not a Git path."
+    },
+    "save_dir": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Save directory, relative to the profile. Saves stay out of Git."
+    },
+    "display": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["orientation", "content_scale", "fullscreen"],
+      "properties": {
+        "orientation": {
+          "type": "string",
+          "enum": ["portrait", "landscape", "auto"],
+          "description": "Preferred display orientation."
+        },
+        "content_scale": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Content scale relative to the engine framebuffer."
+        },
+        "fullscreen": {
+          "type": "boolean",
+          "description": "Whether the player container fills the screen."
+        }
+      }
+    },
+    "patches": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["order"],
+      "description": "Same-layer patch files. Array order is apply order. Each entry is a switch for patch.xp3, patch.tjs, or xp3filter.tjs.",
+      "properties": {
+        "order": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "enabled"],
+            "properties": {
+              "name": {
+                "type": "string",
+                "enum": ["patch.xp3", "patch.tjs", "xp3filter.tjs"]
+              },
+              "enabled": {
+                "type": "boolean",
+                "description": "Load this same-layer patch file when true."
+              }
+            }
+          }
+        }
+      }
+    },
+    "fonts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fallback", "encoding_hint"],
+      "properties": {
+        "fallback": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "Fallback font family names. First match wins.",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "encoding_hint": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Encoding hint for font and script text, such as Shift_JIS or UTF-8."
+        }
+      }
+    },
+    "plugins": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["policy"],
+      "description": "Three-level plugin policy: native loads plugins_native/impl, stub loads plugins_native/stubs, blocked refuses the plugin.",
+      "properties": {
+        "default": {
+          "type": "string",
+          "enum": ["native", "stub", "blocked"],
+          "description": "Policy used when a plugin id is not listed."
+        },
+        "policy": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1
+          },
+          "additionalProperties": {
+            "type": "string",
+            "enum": ["native", "stub", "blocked"]
+          }
+        }
+      }
+    },
+    "touch_mapping": {
+      "type": "array",
+      "description": "Touch gesture to engine input bindings, in listed order.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["gesture", "target"],
+        "properties": {
+          "gesture": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Touch gesture id, such as tap, long_press, or swipe_left."
+          },
+          "target": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Engine input target, such as mouse_left or a key name."
+          }
+        }
+      }
+    }
+  }
+}

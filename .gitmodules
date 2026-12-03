@@ -1,0 +1,4 @@
+[submodule "third_party/krkrsdl2"]
+	path = third_party/krkrsdl2
+	url = https://github.com/Kawakazela/krkrsdl2.git
+	branch = main
